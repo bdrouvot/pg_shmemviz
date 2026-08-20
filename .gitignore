@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage
+.pytest_cache/
+.tox/
+.venv/
+build/
+dist/
+htmlcov/
+venv/
+
+# PGXS and C build products
+*.bc
+*.d
+*.o
+*.so
+compile_commands.json
+extension/results/
+extension/tmp_check/
+
+# Shared-memory snapshots can contain sensitive server data
+memory.bin
+dsm-*.bin
+manifest.json
+layouts.json
+snapshots/
+
+# Local configuration and editor files
+.DS_Store
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.swp
+*~
+
+# Crash and profiling output
+core
+core.*
+gmon.out

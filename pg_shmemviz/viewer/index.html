@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pg_shmemviz</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/comparison.css">
+</head>
+<body>
+  <div id="loading">Loading shared-memory snapshot...</div>
+
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <strong>pg_shmemviz</strong>
+    </div>
+    <div class="snapshot-title">
+      <strong id="server-version">PostgreSQL</strong>
+      <span id="capture-time"></span>
+    </div>
+    <div id="global-summary" class="global-summary"></div>
+    <div id="comparison-controls" class="comparison-controls"
+         role="group" aria-label="Snapshot side" hidden>
+      <button type="button" data-snapshot-side="before">Before</button>
+      <button type="button" data-snapshot-side="after">After</button>
+    </div>
+    <div id="mode-badge" class="mode-badge">Offline snapshot</div>
+  </header>
+
+  <div class="workspace">
+    <aside id="filter-pane" class="filters">
+      <section>
+        <h2>Allocations</h2>
+        <label class="field-label" for="allocation-search">Search</label>
+        <input id="allocation-search" type="search" autocomplete="off"
+               placeholder="Name, category, or type">
+        <label class="field-label" for="category-filter">Category</label>
+        <select id="category-filter">
+          <option value="">All categories</option>
+        </select>
+        <label class="check-label">
+          <input id="typed-filter" type="checkbox">
+          Structures with known layouts
+        </label>
+        <div id="change-filter-wrap" hidden>
+          <label class="field-label" for="change-filter">Comparison status</label>
+          <select id="change-filter">
+            <option value="">All objects</option>
+            <option value="changed">Changed</option>
+            <option value="added">Added</option>
+            <option value="removed">Removed</option>
+            <option value="unchanged">Unchanged</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="comparison-section" hidden>
+        <h2>Comparison</h2>
+        <div id="comparison-summary" class="comparison-summary"></div>
+      </section>
+
+      <section>
+        <h2>Snapshot</h2>
+        <dl id="snapshot-details" class="detail-list"></dl>
+      </section>
+
+      <section id="buffercache-summary-section" hidden>
+        <h2>Buffer Cache</h2>
+        <dl id="buffercache-summary" class="detail-list"></dl>
+      </section>
+
+      <section>
+        <h2>Map Legend</h2>
+        <div id="category-legend" class="category-legend"></div>
+      </section>
+
+      <section class="warning-section">
+        <h2>Consistency</h2>
+        <p>Fields are a best-effort live copy and may represent different
+           instants. Padding is derived from the exact executable layout.</p>
+      </section>
+    </aside>
+
+    <div id="left-resizer" class="column-resizer" role="separator"
+         aria-label="Resize left sidebar" aria-orientation="vertical"
+         aria-controls="filter-pane" aria-valuemin="190" aria-valuenow="244"
+         tabindex="0" title="Drag to resize; double-click to reset"></div>
+
+    <main class="explorer">
+      <section id="memory-overview" class="memory-overview">
+        <div class="section-heading">
+          <div>
+            <h1 id="segment-title">Shared Memory</h1>
+            <span id="memory-range" class="muted mono"></span>
+          </div>
+          <div class="map-controls">
+            <label for="segment-select">Segment</label>
+            <select id="segment-select"></select>
+            <button id="map-zoom-out" type="button"
+                    title="Double the visible memory range">Zoom out</button>
+            <button id="map-zoom-full" type="button"
+                    title="Show the complete selected segment">Full segment</button>
+            <span id="map-status" class="muted"></span>
+          </div>
+        </div>
+        <div id="map-mode-tabs" class="map-mode-tabs" role="tablist"
+             aria-label="Memory map view" hidden>
+          <button id="map-tab-allocations" class="active" type="button"
+                  role="tab" aria-selected="true" aria-controls="memory-map"
+                  data-map-mode="allocations">Allocations</button>
+          <button id="map-tab-numa" type="button" role="tab"
+                  aria-selected="false" aria-controls="memory-map"
+                  data-map-mode="numa" tabindex="-1">NUMA placement</button>
+        </div>
+        <canvas id="memory-map" height="42"
+                role="tabpanel" aria-labelledby="map-tab-allocations"
+                aria-label="Physical shared-memory allocation map"
+                title="Click to inspect; drag horizontally to zoom"></canvas>
+        <div class="map-scale mono">
+          <span>0x00000000</span>
+          <span id="map-middle"></span>
+          <span id="map-end"></span>
+        </div>
+      </section>
+
+      <div id="overview-resizer" class="pane-resizer" role="separator"
+           aria-label="Resize shared-memory overview" aria-orientation="horizontal"
+           aria-controls="memory-overview" aria-valuemin="112" aria-valuenow="152"
+           tabindex="0" title="Drag to resize; double-click to reset"></div>
+
+      <section id="allocation-pane" class="allocation-pane">
+        <div class="allocation-heading">
+          <h2>Segment Allocations</h2>
+          <span id="allocation-count" class="muted"></span>
+        </div>
+        <div class="allocation-columns" aria-hidden="true">
+          <span>Offset</span>
+          <span>Name</span>
+          <span>Category</span>
+          <span>Requested</span>
+          <span>Allocated</span>
+          <span>Layout</span>
+        </div>
+        <div id="allocation-list" class="allocation-list"
+             role="listbox" tabindex="0"></div>
+      </section>
+
+      <div id="bytes-resizer" class="pane-resizer" role="separator"
+           aria-label="Resize physical bytes panel" aria-orientation="horizontal"
+           aria-controls="bytes-pane" aria-valuemin="140" aria-valuenow="272"
+           tabindex="0" title="Drag to resize; double-click to reset"></div>
+
+      <section id="bytes-pane" class="bytes-pane">
+        <div class="bytes-toolbar">
+          <h2>Physical Bytes</h2>
+          <button id="bytes-prev" class="icon-button" type="button"
+                  aria-label="Previous bytes" title="Previous 256 bytes">&larr;</button>
+          <button id="bytes-next" class="icon-button" type="button"
+                  aria-label="Next bytes" title="Next 256 bytes">&rarr;</button>
+          <label for="offset-jump">Offset / address</label>
+          <input id="offset-jump" class="mono" spellcheck="false">
+          <button id="offset-go" type="button">Go</button>
+          <span id="bytes-status" class="mono muted"></span>
+        </div>
+        <div class="bytes-content">
+          <div class="bytes-scroll" tabindex="0">
+            <table class="hex-table">
+              <tbody id="hex-body"></tbody>
+            </table>
+          </div>
+          <div class="bytes-scroll-controls" role="group"
+               aria-label="Scroll physical bytes">
+            <button id="bytes-scroll-up" class="bytes-scroll-button"
+                    type="button" aria-label="Scroll physical bytes up"
+                    title="Scroll bytes up" disabled>&uarr;</button>
+            <i class="bytes-scroll-rail" aria-hidden="true"></i>
+            <button id="bytes-scroll-down" class="bytes-scroll-button"
+                    type="button" aria-label="Scroll physical bytes down"
+                    title="Scroll bytes down" disabled>&darr;</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="right-resizer" class="column-resizer" role="separator"
+         aria-label="Resize right sidebar" aria-orientation="vertical"
+         aria-controls="inspector" aria-valuemin="320" aria-valuenow="390"
+         tabindex="0" title="Drag to resize; double-click to reset"></div>
+
+    <aside id="inspector" class="inspector">
+      <section class="selection-header">
+        <div class="selection-heading">
+          <span class="eyebrow">Selected allocation</span>
+          <div class="history-controls" role="group"
+               aria-label="Navigation history">
+            <button id="history-back" class="icon-button" type="button"
+                    aria-label="Go back" aria-keyshortcuts="Alt+ArrowLeft"
+                    title="No previous location" disabled>&larr;</button>
+            <button id="history-forward" class="icon-button" type="button"
+                    aria-label="Go forward" aria-keyshortcuts="Alt+ArrowRight"
+                    title="No next location" disabled>&rarr;</button>
+          </div>
+        </div>
+        <h2 id="selection-name">-</h2>
+        <span id="selection-range" class="mono muted"></span>
+        <span id="selection-change" class="diff-badge" hidden></span>
+      </section>
+
+      <section>
+        <label class="field-label" for="type-select">Structure layout</label>
+        <select id="type-select">
+          <option value="">No structure overlay</option>
+        </select>
+        <div class="instance-control">
+          <button id="instance-prev" class="icon-button" type="button"
+                  aria-label="Previous instance" title="Previous instance">&larr;</button>
+          <label for="instance-index">Instance</label>
+          <input id="instance-index" class="mono" type="number" min="0" step="1">
+          <span id="instance-total" class="mono muted">of 0</span>
+          <span id="instance-numa" class="numa-badge" hidden></span>
+          <button id="instance-next" class="icon-button" type="button"
+                  aria-label="Next instance" title="Next instance">&rarr;</button>
+        </div>
+      </section>
+
+      <section class="layout-section">
+        <div class="section-line">
+          <h3>Structure Fields</h3>
+          <span id="layout-size" class="count-badge">-</span>
+        </div>
+        <div class="field-columns" aria-hidden="true">
+          <span>Offset</span>
+          <span>Field / type</span>
+          <span>Size</span>
+          <span>Value</span>
+        </div>
+        <div id="field-list" class="field-list"></div>
+      </section>
+
+      <section id="buffercache-section" hidden>
+        <div class="section-line">
+          <h3>Buffer Cache</h3>
+          <span id="buffercache-slot" class="count-badge"></span>
+        </div>
+        <dl id="buffercache-details" class="detail-list"></dl>
+        <div class="buffercache-actions">
+          <button id="open-buffer-descriptor" type="button"
+                  title="Open the matching buffer descriptor">Descriptor</button>
+          <button id="open-buffer-page" type="button"
+                  title="Open the matching shared buffer page">Buffer page</button>
+        </div>
+      </section>
+
+      <details id="reference-section" class="reference-section" hidden>
+        <summary>
+          <span>Referenced Regions</span>
+          <span id="reference-count" class="count-badge">0</span>
+        </summary>
+        <div class="reference-columns" aria-hidden="true">
+          <span>Location</span>
+          <span>Region / source</span>
+          <span>Size</span>
+          <span>NUMA</span>
+        </div>
+        <div id="reference-list" class="reference-list"></div>
+      </details>
+
+      <section>
+        <h3>Allocation Details</h3>
+        <dl id="allocation-details" class="detail-list"></dl>
+      </section>
+    </aside>
+  </div>
+
+  <div id="map-tooltip" class="map-tooltip" role="tooltip" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

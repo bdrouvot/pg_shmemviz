@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out pg_shmemviz
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: make check
+
+      - name: Check whitespace
+        run: git diff --check
+
+  linux-capture:
+    name: Linux GDB capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out pg_shmemviz
+        uses: actions/checkout@v4
+
+      - name: Check out PostgreSQL
+        uses: actions/checkout@v4
+        with:
+          repository: postgres/postgres
+          path: postgres-src
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex gdb
+
+      - name: Build PostgreSQL and capture a snapshot
+        env:
+          DEBUGGER_KIND: gdb
+          PG_SOURCE_DIR: ${{ github.workspace }}/postgres-src
+          PG_PREFIX: ${{ runner.temp }}/postgres-install
+        run: tests/ci/capture.sh
+
+  macos-capture:
+    name: macOS LLDB capture
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out pg_shmemviz
+        uses: actions/checkout@v4
+
+      - name: Check out PostgreSQL
+        uses: actions/checkout@v4
+        with:
+          repository: postgres/postgres
+          path: postgres-src
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          brew install bison flex
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+
+      - name: Run unit tests on macOS
+        run: make check
+
+      - name: Build PostgreSQL and capture a snapshot
+        env:
+          DEBUGGER_KIND: lldb
+          PG_SOURCE_DIR: ${{ github.workspace }}/postgres-src
+          PG_PREFIX: ${{ runner.temp }}/postgres-install
+        run: tests/ci/capture.sh
+
+      - name: Upload PostgreSQL log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-postgresql-log
+          path: ${{ runner.temp }}/pg_shmemviz-postgresql.log
+          if-no-files-found: ignore
